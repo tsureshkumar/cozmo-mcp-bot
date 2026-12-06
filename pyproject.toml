@@ -1,0 +1,39 @@
+[project]
+name = "cozmo-mcp"
+version = "0.2.0"
+description = "Autonomous GrowBot-style AI creature and MCP server for Anki Cozmo"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pycozmo",
+    "fastmcp",
+    "pyttsx3",
+    "pillow",
+    "numpy",
+    "standard-chunk; python_version >= '3.13'",
+]
+
+[project.optional-dependencies]
+voice = [
+    "sounddevice",
+    "faster-whisper",
+]
+dev = [
+    "pytest",
+]
+
+[project.scripts]
+cozmo-mcp = "cozmo_mcp.server:main"
+cozmo-autonomy = "cozmo_mcp.cli.autonomy:main"
+cozmo-chat = "cozmo_mcp.cli.voice_chat:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cozmo_mcp"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

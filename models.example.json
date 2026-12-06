@@ -1,0 +1,30 @@
+{
+  "providers": {
+    "strata": {
+      "baseUrl": "http://127.0.0.1:8081/v1",
+      "api": "openai-completions",
+      "apiKey": "strata-local",
+      "models": [
+        {
+          "id": "qwen4-35b-a3b-ud-q8_k_xl",
+          "input": ["text"]
+        }
+      ]
+    },
+    "ollama": {
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "api": "openai-completions",
+      "apiKey": "ollama",
+      "models": [
+        {
+          "id": "qwen3-vl:8b",
+          "input": ["text", "image"]
+        },
+        {
+          "id": "qwen3.5:9b-mlx",
+          "input": ["text"]
+        }
+      ]
+    }
+  }
+}
