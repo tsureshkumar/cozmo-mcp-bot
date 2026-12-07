@@ -3,6 +3,7 @@ name = "cozmo-mcp"
 version = "0.2.0"
 description = "Autonomous GrowBot-style AI creature and MCP server for Anki Cozmo"
 readme = "README.md"
+license = {text = "Apache-2.0"}
 requires-python = ">=3.10"
 dependencies = [
     "pycozmo",
