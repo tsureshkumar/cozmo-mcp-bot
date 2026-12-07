@@ -1,6 +1,8 @@
 # Cozmo-MCP
 
-An autonomous, [GrowBot](https://growbot.dev/)-inspired AI creature and [FastMCP](https://github.com/jlowin/fastmcp) server for [Anki Cozmo](https://anki.bot/pages/meet-cozmo), built on [PyCozmo](https://github.com/zayfod/pycozmo) and managed with [`uv`](https://docs.astral.sh/uv/).
+An autonomous, [GrowBot](https://growbot.dev/)-inspired AI creature and [FastMCP](https://github.com/jlowin/fastmcp) server for the **original / older Anki Cozmo (Cozmo 1.0)** robot, built on [PyCozmo](https://github.com/zayfod/pycozmo) and managed with [`uv`](https://docs.astral.sh/uv/).
+
+> **Hardware Compatibility:** Designed specifically for the **older Anki Cozmo / Cozmo 1.0** (monochrome 128×32 OLED screen, direct Wi-Fi AP connection via PyCozmo — no mobile app bridge required). It is **not** compatible with Cozmo 2.0 or Vector.
 
 Cozmo can run **standalone** as a hands-free, self-directed desk companion powered by local LLMs/VLMs (**Strata**, **Ollama**, **MLX**), or as an **MCP server** controlled by clients like Claude Desktop or Cursor.
 
