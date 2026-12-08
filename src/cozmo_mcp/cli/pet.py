@@ -19,8 +19,8 @@ from typing import Any, Dict, Optional
 
 import pycozmo
 
-from cozmo_mcp.brain.cat_pet import CatAutonomyEngine
-from cozmo_mcp.brain.memory import CreatureMemory
+from cozmo_mcp.brain.cat_pet import CatAutonomyEngine, PERSONA_PROFILES
+from cozmo_mcp.brain.memory import CreatureMemory, DEFAULT_MEMORY_DIR
 from cozmo_mcp.robot import gestures, pet, safety, voice, wifi
 
 
@@ -151,11 +151,20 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--vision-provider", default=None, help="Vision provider from models.json (ollama, mlx)")
     parser.add_argument("--vision-model", default=None, help="Vision model ID override")
     parser.add_argument("--use-computer-speaker", action="store_true", help="Route Cozmo's voice to computer speaker")
-    parser.add_argument("--memory-dir", default=None, help="Directory for persistent memory (default: ~/.cozmo_mcp/memory)")
+    parser.add_argument(
+        "--persona",
+        choices=sorted(PERSONA_PROFILES.keys()),
+        default=os.environ.get("COZMO_PERSONA", "cat").strip().lower() or "cat",
+        help="Switchable personality with isolated memory (default: cat)",
+    )
+    parser.add_argument("--memory-dir", default=None, help="Directory for persistent memory (default: ~/.cozmo_mcp/memory/<persona>)")
     args = parser.parse_args(argv)
 
     if args.use_computer_speaker:
         voice.set_audio_output("computer")
+
+    persona = args.persona if args.persona in PERSONA_PROFILES else "cat"
+    mem_dir = args.memory_dir or os.path.join(str(DEFAULT_MEMORY_DIR), persona)
 
     stop_event = threading.Event()
     sig_count = 0
@@ -172,7 +181,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     signal.signal(signal.SIGINT, _handle_sig)
     signal.signal(signal.SIGTERM, _handle_sig)
 
-    memory = CreatureMemory(base_dir=args.memory_dir)
+    memory = CreatureMemory(base_dir=mem_dir)
     cli: Optional[pycozmo.Client] = None
     engine: Optional[CatAutonomyEngine] = None
 
@@ -194,7 +203,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if thought:
             extra += f" | thought={thought!r}"
         print(
-            f"[cat #{state.get('tick')}] ({dec.get('mood', 'curious')}) "
+            f"[{persona} #{state.get('tick')}] ({dec.get('mood', 'curious')}) "
             f"act={dec.get('action')} | batt={batt_str} | {rem_str} | saw={obs}{extra}",
             flush=True,
         )
@@ -220,12 +229,13 @@ def main(argv: Optional[list[str]] = None) -> int:
 
             safety.attach_cliff_guard(cli)
             pet.attach_pet_behavior(cli)
-            pet.pet_controller.configure(personality="cat")
+            pet.pet_controller.configure(personality=PERSONA_PROFILES[persona]["pet_personality"])
             gestures.attach_gesture_watcher(cli)
 
             print(
-                f"[pet] Cozmo connected! Starting autonomous cat brain "
-                f"(session={args.duration_mins}m, memory={memory.base_dir})"
+                f"[pet] Cozmo connected! Starting '{persona}' brain "
+                f"(session={args.duration_mins}m, memory={memory.base_dir})",
+                flush=True,
             )
 
             engine = CatAutonomyEngine(
@@ -238,6 +248,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 vision_provider=args.vision_provider,
                 vision_model=args.vision_model,
                 on_step=_on_step,
+                persona=persona,
             )
             st = engine.status()
             print(

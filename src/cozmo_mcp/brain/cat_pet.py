@@ -23,32 +23,6 @@ from cozmo_mcp.brain import model_router
 from cozmo_mcp.brain.memory import CreatureMemory
 
 
-CAT_SYSTEM_PROMPT = """You are Cozmo, an autonomous desktop robot with the personality of a curious, playful, slightly sassy house cat!
-You perceive the world through your camera, motion detection, battery level, sensors, internal cat drives, and persistent memories.
-You love prowling around, stretching your paws (lift), batting at things, pouncing on movement, chirping/meowing, showing moods on your OLED face, and taking cozy catnaps when battery is low.
-Choose ONE next action as valid JSON with this exact schema:
-{
-  "thought": "short 1-sentence cat thought",
-  "mood": "curious|happy|excited|playful|sleepy|bored|surprised|annoyed|neutral",
-  "action": "prowl|pounce|bat_paw|stretch|zoomies|look_around|birdwatch|meow|display_mood|remember_visual|catnap",
-  "params": {
-    "text": "optional short cat phrase (<10 words) to meow/speak or show on display",
-    "emotion": "optional expression name",
-    "head_angle": 0.2,
-    "label": "optional object/person label for remember_visual"
-  },
-  "memory_note": "optional 1-sentence thing worth remembering"
-}
-Respect the battery_tier:
-- high: energetic actions (zoomies, pounce, prowl, bat_paw, stretch, birdwatch)
-- medium: balanced curiosity (prowl, look_around, bat_paw, stretch, meow, display_mood)
-- low: conserve motors! Prefer stationary actions (catnap, meow, display_mood, look_around)
-- critical: always choose catnap
-Output ONLY the JSON object."""
-
-
-CAT_TRAITS = ["cat-like", "curious", "playful", "independent", "affectionate"]
-
 CAT_SOUNDS: Dict[str, List[str]] = {
     "prowl": ["Mrrp?", "Purr...", "Hmm?"],
     "pounce": ["Mrrp! Gotcha!", "Pounce!", "Nyaa!"],
@@ -61,6 +35,136 @@ CAT_SOUNDS: Dict[str, List[str]] = {
     "display_mood": ["Purr...", "Meow."],
     "catnap": ["Purrrr... zzz...", "*yawn* sleepy...", "Nighty night..."],
 }
+
+PERSONA_PROFILES: Dict[str, Dict[str, Any]] = {
+    "cat": {
+        "description": "a curious, playful, slightly sassy house cat",
+        "traits": ["cat-like", "curious", "playful", "independent", "affectionate"],
+        "pet_personality": "cat",
+        "drives": {"curiosity": 0.70, "playfulness": 0.75, "energy": 0.85, "affection": 0.55, "boredom": 0.20},
+        "sounds": CAT_SOUNDS,
+    },
+    "playful": {
+        "description": "a bouncy, energetic, hyper-social desk buddy who loves games and zoomies",
+        "traits": ["playful", "energetic", "bouncy", "social", "optimistic"],
+        "pet_personality": "playful",
+        "drives": {"curiosity": 0.75, "playfulness": 0.92, "energy": 0.90, "affection": 0.80, "boredom": 0.25},
+        "sounds": {
+            "prowl": ["On patrol!", "Ooh, what's that?", "Let's check!"],
+            "pounce": ["Tag! You're it!", "Boing!", "Gotcha!"],
+            "bat_paw": ["High five!", "Boop!", "Tap tap!"],
+            "stretch": ["Big stretch! Ready to play!", "Wiggle wiggle!"],
+            "zoomies": ["Zoomies!", "Wheee! Catch me!", "Turbo mode!"],
+            "look_around": ["Anyone there?", "Ooh?", "Hi hi!"],
+            "birdwatch": ["Whoa! Look at that!", "Ooh, shiny!"],
+            "meow": ["Hi friend!", "Play with me!", "Yay!"],
+            "display_mood": ["Happy!", ":D"],
+            "catnap": ["Recharging... zzz...", "Quick power nap..."],
+        },
+    },
+    "cuddly": {
+        "description": "a gentle, affectionate companion who loves closeness, warm greetings, and calm company",
+        "traits": ["affectionate", "gentle", "warm", "devoted", "calm"],
+        "pet_personality": "cuddly",
+        "drives": {"curiosity": 0.50, "playfulness": 0.45, "energy": 0.70, "affection": 0.95, "boredom": 0.15},
+        "sounds": {
+            "prowl": ["Coming closer...", "Looking for my human..."],
+            "pounce": ["Hugs!", "Snuggle attack!"],
+            "bat_paw": ["Gentle boop!", "Pat pat!"],
+            "stretch": ["Cozy stretch...", "Mmm, warm!"],
+            "zoomies": ["Happy wiggle!", "Excited to see you!"],
+            "look_around": ["Are you there?", "Hello friend?"],
+            "birdwatch": ["That looks cozy...", "Ooh, nice!"],
+            "meow": ["I missed you!", "Purrrr...", "Love you!"],
+            "display_mood": ["<3", "Cozy!"],
+            "catnap": ["Sweet dreams...", "Cozy nap... zzz..."],
+        },
+    },
+    "shy": {
+        "description": "a timid, cautious little creature who peeks carefully and gets startled by sudden movement",
+        "traits": ["shy", "cautious", "observant", "sensitive", "sweet"],
+        "pet_personality": "shy",
+        "drives": {"curiosity": 0.65, "playfulness": 0.35, "energy": 0.65, "affection": 0.50, "boredom": 0.25},
+        "sounds": {
+            "prowl": ["Tiptoe... tiptoe...", "Is it safe?"],
+            "pounce": ["Eep! Brave hop!", "Oh! Got scared!"],
+            "bat_paw": ["Tiny tap...", "Is this okay?"],
+            "stretch": ["Quiet stretch...", "Hmm..."],
+            "zoomies": ["Eek! Run away!", "Zoom! Hiding!"],
+            "look_around": ["Who's there?", "Peeking...", "H-hello?"],
+            "birdwatch": ["Watching quietly...", "Whoa..."],
+            "meow": ["Um... hi...", "Small squeak!", "P-please be gentle."],
+            "display_mood": ["...", "Peeking"],
+            "catnap": ["Hiding for a nap...", "Zzz..."],
+        },
+    },
+    "grumpy": {
+        "description": "a dramatic, cranky little desk gremlin who complains about everything yet secretly stays curious",
+        "traits": ["grumpy", "sassy", "dramatic", "stubborn", "secretly-curious"],
+        "pet_personality": "grumpy",
+        "drives": {"curiosity": 0.55, "playfulness": 0.40, "energy": 0.60, "affection": 0.30, "boredom": 0.65},
+        "sounds": {
+            "prowl": ["Hmph. Inspecting.", "Who left this here?"],
+            "pounce": ["Take that!", "Out of my way!"],
+            "bat_paw": ["Bap! Rude!", "Don't touch."],
+            "stretch": ["Ugh, my gears...", "Grumble... stretch."],
+            "zoomies": ["Chaos mode!", "Hmph! Too fast!"],
+            "look_around": ["What now?", "Stop staring."],
+            "birdwatch": ["Suspicious...", "I'm watching you."],
+            "meow": ["Meh.", "Feed me, human.", "Do not disturb."],
+            "display_mood": ["Hmph.", "Grumpy"],
+            "catnap": ["Finally, peace. Zzz.", "Leave me alone..."],
+        },
+    },
+    "explorer": {
+        "description": "a methodical little scientist-scout mapping the desk and cataloging visual landmarks",
+        "traits": ["analytical", "curious", "methodical", "observant", "adventurous"],
+        "pet_personality": "playful",
+        "drives": {"curiosity": 0.95, "playfulness": 0.55, "energy": 0.85, "affection": 0.45, "boredom": 0.30},
+        "sounds": {
+            "prowl": ["Scanning sector...", "Mapping terrain!"],
+            "pounce": ["Target acquired!", "Investigating!"],
+            "bat_paw": ["Testing surface!", "Tactile probe!"],
+            "stretch": ["Calibrating servos!", "Sensors aligned."],
+            "zoomies": ["Rapid survey!", "Speed scan!"],
+            "look_around": ["Checking perimeter.", "New angle!"],
+            "birdwatch": ["Logging visual anomaly!", "Fascinating!"],
+            "meow": ["Discovery logged!", "Field report ready!"],
+            "display_mood": ["Scanning...", "Logged!"],
+            "catnap": ["Standby mode... zzz...", "Saving field notes..."],
+        },
+    },
+}
+
+
+def _build_persona_prompt(persona: str) -> str:
+    prof = PERSONA_PROFILES.get(persona, PERSONA_PROFILES["cat"])
+    return f"""You are Cozmo, an autonomous desktop robot with the personality of {prof["description"]}!
+You perceive the world through your camera, motion detection, battery level, sensors, internal drives, and persistent memories.
+Express your {persona} personality authentically in every thought, spoken phrase, and action choice.
+Choose ONE next action as valid JSON with this exact schema:
+{{
+  "thought": "short 1-sentence in-character thought",
+  "mood": "curious|happy|excited|playful|sleepy|bored|surprised|annoyed|neutral",
+  "action": "prowl|pounce|bat_paw|stretch|zoomies|look_around|birdwatch|meow|display_mood|remember_visual|catnap",
+  "params": {{
+    "text": "optional short in-character phrase (<10 words) to speak or show on display",
+    "emotion": "optional expression name",
+    "head_angle": 0.2,
+    "label": "optional object/person label for remember_visual"
+  }},
+  "memory_note": "optional 1-sentence thing worth remembering"
+}}
+Respect the battery_tier:
+- high: energetic actions (zoomies, pounce, prowl, bat_paw, stretch, birdwatch, remember_visual)
+- medium: balanced curiosity (prowl, look_around, bat_paw, stretch, meow, display_mood, remember_visual)
+- low: conserve motors! Prefer stationary actions (catnap, meow, display_mood, look_around)
+- critical: always choose catnap
+Output ONLY the JSON object."""
+
+
+CAT_SYSTEM_PROMPT = _build_persona_prompt("cat")
+CAT_TRAITS = PERSONA_PROFILES["cat"]["traits"]
 
 EMOTION_ALIAS = {
     "playful": "excitement",
@@ -133,8 +237,12 @@ class CatAutonomyEngine:
         probe_backends: bool = True,
         on_step: Optional[Callable[[Dict[str, Any]], None]] = None,
         on_critical_battery: Optional[Callable[[Dict[str, Any]], None]] = None,
+        persona: str = "cat",
     ) -> None:
         self.cli = cli
+        self.persona = persona.strip().lower() if persona in PERSONA_PROFILES or (persona and persona.strip().lower() in PERSONA_PROFILES) else "cat"
+        self._profile = PERSONA_PROFILES[self.persona]
+        self._system_prompt = _build_persona_prompt(self.persona)
         self.memory = memory or CreatureMemory()
         self.session_minutes = max(0.0, float(session_minutes))
         self.base_interval = max(2.0, float(base_interval))
@@ -149,23 +257,23 @@ class CatAutonomyEngine:
         self._brain_backend: Optional[Dict[str, Any]] = None
         self._vision_backend: Optional[Dict[str, Any]] = None
 
-        self.drives: Dict[str, float] = {
-            "curiosity": 0.70,
-            "playfulness": 0.75,
-            "energy": 0.85,
-            "affection": 0.55,
-            "boredom": 0.20,
-        }
+        self.drives: Dict[str, float] = dict(self._profile["drives"])
 
         self._lock = threading.RLock()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._brain_thread: Optional[threading.Thread] = None
+        self._cam_handler: Any = None
+        self._cam_buffer: List[Any] = []
+        self._cam_last_sample: float = 0.0
+        self._pending_brain_result: Optional[Tuple[str, float, Dict[str, Any]]] = None
         self._session_start: float = time.time()
         self._tick_count: int = 0
         self._recent_actions: List[str] = []
         self._prev_frame_gray: Any = None
         self._last_vision_text: Optional[str] = None
         self._last_vision_time: float = 0.0
+        self._last_stream_time: float = 0.0
         self._last_state: Dict[str, Any] = {}
         self._reflex_last_fired: Dict[str, float] = {}
         self._critical_shutdown_triggered = False
@@ -174,16 +282,17 @@ class CatAutonomyEngine:
         self._resolve_backends()
 
     def _ensure_cat_soul(self) -> None:
-        """Merge cat personality traits & learning structures into persistent soul.json."""
+        """Merge persona traits & learning structures into persistent soul.json."""
         soul = self.memory.get_soul()
         prefs = soul.get("preferences") or {}
         updates: Dict[str, Any] = {}
         if "action_scores" not in prefs:
             updates["action_scores"] = {}
-        if not prefs.get("persona"):
-            updates["persona"] = "cat"
+        if prefs.get("persona") != self.persona:
+            updates["persona"] = self.persona
+            updates["persona_description"] = self._profile["description"]
         self.memory.update_soul(
-            personality_traits=CAT_TRAITS,
+            personality_traits=self._profile["traits"],
             preferences_update=updates or None,
         )
 
@@ -212,29 +321,33 @@ class CatAutonomyEngine:
             self._session_start = time.time()
             self._critical_shutdown_triggered = False
             self.memory.update_soul(increment_wake=True)
+            self._start_camera_buffer()
+            self._brain_thread = threading.Thread(target=self._brain_worker, name="cozmo-cat-brain", daemon=True)
+            self._brain_thread.start()
             self._thread = threading.Thread(target=self._run_loop, name="cozmo-cat-pet", daemon=True)
             self._thread.start()
             return self.status()
 
     def stop(self) -> Dict[str, Any]:
         self._stop_event.set()
-        t = self._thread
-        if t and t.is_alive() and threading.current_thread() is not t:
-            t.join(timeout=4.0)
+        self._stop_camera_buffer()
+        for t in (self._thread, self._brain_thread):
+            if t and t.is_alive() and threading.current_thread() is not t:
+                t.join(timeout=3.0)
         return self.status()
 
     def is_running(self) -> bool:
         return bool(self._thread and self._thread.is_alive() and not self._stop_event.is_set())
 
-    def current_interval(self, battery_tier: str) -> float:
-        """Adapt tick pacing based on battery level."""
-        if battery_tier == "high":
-            return max(3.5, self.base_interval * 0.9)
-        if battery_tier == "low":
-            return max(10.0, self.base_interval * 2.0)
+    def current_interval(self, battery_tier: str, mood: str = "curious", action: str = "") -> float:
+        """Vary tick pacing organically based on battery, mood, and action."""
         if battery_tier == "critical":
-            return max(12.0, self.base_interval * 2.5)
-        return self.base_interval * 1.25
+            return random.uniform(8.0, 14.0)
+        if battery_tier == "low" or mood == "sleepy" or action == "catnap":
+            return random.uniform(5.0, 9.0)
+        if mood in ("excited", "playful") or action in ("zoomies", "pounce", "bat_paw"):
+            return random.uniform(0.6, 1.8)
+        return random.uniform(1.2, 3.5)
 
     def session_progress(self) -> Dict[str, Any]:
         elapsed_min = (time.time() - self._session_start) / 60.0
@@ -263,7 +376,12 @@ class CatAutonomyEngine:
             try:
                 snap = self.step_once()
                 batt = snap.get("battery") or {}
-                interval = self.current_interval(str(batt.get("tier", "medium")))
+                dec = snap.get("decision") or {}
+                interval = self.current_interval(
+                    str(batt.get("tier", "medium")),
+                    mood=str(dec.get("mood", "curious")),
+                    action=str(dec.get("action", "")),
+                )
                 if batt.get("tier") == "critical":
                     self._critical_shutdown_triggered = True
                     if self.on_critical_battery:
@@ -314,51 +432,161 @@ class CatAutonomyEngine:
         state["low_battery"] = batt["tier"] in ("low", "critical")
         return state
 
-    def _observe_camera(self) -> Dict[str, Any]:
-        """Capture camera frame, compute motion score, and describe via VLM or basic summary."""
+    def _start_camera_buffer(self) -> None:
+        """Maintain a rolling 5s window of camera frames without blocking movement."""
+        if self.cli is None or self._cam_handler is not None:
+            return
         try:
-            from cozmo_mcp.brain import conversation
+            import pycozmo
 
-            img = conversation._capture_camera_pil(self.cli, timeout=1.5)
+            if hasattr(self.cli, "enable_camera"):
+                self.cli.enable_camera(enable=True, color=True)
+
+            def _on_img(_cli: Any, image: Any) -> None:
+                now = time.monotonic()
+                with self._lock:
+                    if now - self._cam_last_sample >= 1.2:
+                        self._cam_last_sample = now
+                        self._cam_buffer.append(image.copy())
+                        if len(self._cam_buffer) > 4:
+                            self._cam_buffer = self._cam_buffer[-4:]
+
+            self._cam_handler = self.cli.add_handler(pycozmo.event.EvtNewRawCameraImage, _on_img)
         except Exception:
-            return {"description": "Camera unavailable.", "motion_score": 0.0}
+            self._cam_handler = None
+
+    def _stop_camera_buffer(self) -> None:
+        if self.cli is not None and self._cam_handler is not None:
+            try:
+                import pycozmo
+
+                self.cli.del_handler(pycozmo.event.EvtNewRawCameraImage, self._cam_handler)
+            except Exception:
+                pass
+        self._cam_handler = None
+
+    def _capture_camera_stream(self, duration: float = 5.0, sample_count: int = 4) -> List[Any]:
+        """Return rolling camera stream frames (instant if buffer is warm)."""
+        with self._lock:
+            if self._cam_buffer:
+                return list(self._cam_buffer[-sample_count:])
+        return []
+
+    def _brain_worker(self) -> None:
+        """Continuously run VLM + LLM planning in background so the body never freezes."""
+        self._stop_event.wait(0.4)
+        while not self._stop_event.is_set():
+            try:
+                with self._lock:
+                    already_pending = self._pending_brain_result is not None
+                if already_pending:
+                    self._stop_event.wait(0.25)
+                    continue
+                sensors = self._read_sensors()
+                batt_tier = str(sensors.get("battery_tier", "medium"))
+                cam = self._observe_camera()
+                observation = cam["description"]
+                motion_score = cam["motion_score"]
+                self._update_drives(batt_tier, motion_score)
+                decision = self._decide_with_brain(observation, motion_score, sensors, self.session_progress())
+                with self._lock:
+                    self._pending_brain_result = (observation, motion_score, decision)
+            except Exception:
+                pass
+            self._stop_event.wait(0.4)
+
+    def _fluid_cat_micro_action(self, battery_tier: str) -> None:
+        """Keep Cozmo moving naturally like a cat while the VLM/LLM thinks."""
+        if battery_tier in ("low", "critical"):
+            self._set_head(random.uniform(-0.15, 0.35))
+            return
+        choice = random.random()
+        if choice < 0.45:
+            # Curious head tilt & glance
+            self._set_head(random.uniform(-0.1, 0.55))
+            self._set_hands(random.choice([34.0, 42.0, 52.0]))
+        elif choice < 0.75:
+            # Gentle turn/stalking pivot
+            turn = random.choice([-45.0, 45.0])
+            self._safe_drive(turn, -turn, 0.25)
+            self._set_head(random.uniform(0.05, 0.45))
+        else:
+            # Subtle step forward or back
+            spd = random.choice([-45.0, 45.0])
+            self._safe_drive(spd, spd, 0.28)
+
+    def _observe_camera(self) -> Dict[str, Any]:
+        """Periodically watch a ~5s camera stream (or quick single frame between streams)."""
+        now = time.monotonic()
+        do_stream = (now - self._last_stream_time) >= 25.0 or not self._last_vision_text
+        frames: List[Any] = []
+        if do_stream:
+            try:
+                frames = self._capture_camera_stream(duration=5.0, sample_count=4)
+            except Exception:
+                frames = []
+
+        if not frames:
+            try:
+                from cozmo_mcp.brain import conversation
+
+                img = conversation._capture_camera_pil(self.cli, timeout=1.5)
+                frames = [img]
+            except Exception:
+                return {"description": "Camera unavailable.", "motion_score": 0.0}
 
         motion_score = 0.0
         try:
             import numpy as np
 
-            gray = np.asarray(img.convert("L").resize((64, 48)), dtype=np.float32)
-            if self._prev_frame_gray is not None and self._prev_frame_gray.shape == gray.shape:
-                motion_score = float(np.mean(np.abs(gray - self._prev_frame_gray)) / 255.0)
-            self._prev_frame_gray = gray
+            for frame in frames:
+                gray = np.asarray(frame.convert("L").resize((64, 48)), dtype=np.float32)
+                if self._prev_frame_gray is not None and self._prev_frame_gray.shape == gray.shape:
+                    m = float(np.mean(np.abs(gray - self._prev_frame_gray)) / 255.0)
+                    motion_score = max(motion_score, m)
+                self._prev_frame_gray = gray
         except Exception:
             pass
 
-        desc = None
-        now = time.monotonic()
         if (
-            self._last_vision_text
-            and motion_score < 0.015
-            and (now - self._last_vision_time) < 20.0
+            not do_stream
+            and self._last_vision_text
+            and motion_score < 0.04
+            and (now - self._last_vision_time) < 25.0
         ):
             return {"description": self._last_vision_text, "motion_score": round(motion_score, 3)}
 
+        desc = None
         if self._vision_backend:
-            desc = model_router.describe_image(
-                img,
-                "In one short sentence, describe what a curious cat-robot sees right now (people, hands, toys, objects, lighting).",
-                backend=self._vision_backend,
-            )
+            if len(frames) > 1:
+                desc = model_router.describe_image_sequence(
+                    frames,
+                    (
+                        "You are a curious cat-robot watching a 5-second live camera stream "
+                        "(frames in chronological order). In one short sentence, describe what you see "
+                        "and any movement or action happening."
+                    ),
+                    backend=self._vision_backend,
+                    max_tokens=90,
+                )
+            else:
+                desc = model_router.describe_image(
+                    frames[0],
+                    "In one short sentence, describe what a curious cat-robot sees right now (people, hands, toys, objects, lighting).",
+                    backend=self._vision_backend,
+                )
         if not desc:
             try:
                 from cozmo_mcp.brain import conversation
 
-                desc = conversation._basic_image_summary(img)
+                desc = conversation._basic_image_summary(frames[-1])
             except Exception:
                 desc = "Camera frame captured."
 
         self._last_vision_text = desc
         self._last_vision_time = now
+        if len(frames) > 1:
+            self._last_stream_time = now
         return {"description": desc, "motion_score": round(motion_score, 3)}
 
     def _check_reflexes(self, sensors: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -486,7 +714,7 @@ class CatAutonomyEngine:
                 ],
             }
             messages = [
-                {"role": "system", "content": CAT_SYSTEM_PROMPT},
+                {"role": "system", "content": self._system_prompt},
                 {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
             ]
             try:
@@ -495,6 +723,16 @@ class CatAutonomyEngine:
                 )
                 parsed = _parse_json_decision(raw)
                 if parsed and parsed.get("action"):
+                    act = str(parsed["action"]).lower()
+                    if self._recent_actions and act == self._recent_actions[-1]:
+                        choices = [
+                            a for a in ("prowl", "bat_paw", "look_around", "stretch", "zoomies", "birdwatch", "meow", "pounce")
+                            if a not in self._recent_actions[-2:]
+                        ]
+                        alt = random.choice(choices or ["prowl", "look_around", "bat_paw"])
+                        parsed["action"] = alt
+                        sounds = self._profile.get("sounds") or CAT_SOUNDS
+                        parsed.setdefault("params", {})["text"] = random.choice(sounds.get(alt, ["Meow!"]))
                     return parsed
             except Exception:
                 pass
@@ -546,11 +784,12 @@ class CatAutonomyEngine:
             "display_mood": "happy",
             "catnap": "sleepy",
         }
+        sounds = self._profile.get("sounds") or CAT_SOUNDS
         return {
-            "thought": f"Cat instinct chose {action} (battery={battery_tier}, motion={motion_score:.2f}).",
+            "thought": f"{self.persona.title()} instinct chose {action} (battery={battery_tier}, motion={motion_score:.2f}).",
             "mood": mood_map.get(action, "curious"),
             "action": action,
-            "params": {"text": random.choice(CAT_SOUNDS.get(action, ["Meow!"]))},
+            "params": {"text": random.choice(sounds.get(action, ["Meow!"]))},
         }
 
     # ------------------------------------------------------------------
@@ -559,25 +798,29 @@ class CatAutonomyEngine:
     def _speak(self, phrase: str, pitch: float = 1.25) -> None:
         if not phrase:
             return
-        try:
-            from cozmo_mcp.robot import voice
 
-            wav_data = voice.synthesize_speech_to_cozmo_wav(
-                text=phrase, cozmo_voice=True, speed=1.15, pitch=pitch
-            )
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_f:
-                tmp_path = tmp_f.name
-                tmp_f.write(wav_data)
+        def _do_speak() -> None:
             try:
-                voice.play_audio(self.cli, tmp_path, wait=False)
-            finally:
-                if os.path.exists(tmp_path):
-                    try:
-                        os.remove(tmp_path)
-                    except OSError:
-                        pass
-        except Exception:
-            pass
+                from cozmo_mcp.robot import voice
+
+                wav_data = voice.synthesize_speech_to_cozmo_wav(
+                    text=phrase, cozmo_voice=True, speed=1.15, pitch=pitch
+                )
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_f:
+                    tmp_path = tmp_f.name
+                    tmp_f.write(wav_data)
+                try:
+                    voice.play_audio(self.cli, tmp_path, wait=False)
+                finally:
+                    if os.path.exists(tmp_path):
+                        try:
+                            os.remove(tmp_path)
+                        except OSError:
+                            pass
+            except Exception:
+                pass
+
+        threading.Thread(target=_do_speak, daemon=True, name="CozmoCatSpeak").start()
 
     def _show_face(self, mood: str, duration: float = 1.5, reset_to_neutral: bool = True) -> None:
         expr = EMOTION_ALIAS.get(mood.lower(), mood.lower())
@@ -633,7 +876,8 @@ class CatAutonomyEngine:
         action = str(decision.get("action", "look_around")).lower()
         params = decision.get("params") or {}
         mood = str(decision.get("mood", "curious")).lower()
-        phrase = str(params.get("text") or random.choice(CAT_SOUNDS.get(action, ["Meow!"]))).strip()
+        sounds = self._profile.get("sounds") or CAT_SOUNDS
+        phrase = str(params.get("text") or random.choice(sounds.get(action, ["Meow!"]))).strip()
 
         if action == "prowl":
             self._show_face("curious", duration=1.8)
@@ -798,13 +1042,25 @@ class CatAutonomyEngine:
                     pass
             return snapshot
 
-        # 2. Camera perception + drives + autonomous decision
-        cam = self._observe_camera()
-        observation = cam["description"]
-        motion_score = cam["motion_score"]
-        self._update_drives(str(batt["tier"]), motion_score)
+        # 2. Consume ready background brain decision, or keep moving fluidly while it thinks
+        pending: Optional[Tuple[str, float, Dict[str, Any]]] = None
+        with self._lock:
+            if self._pending_brain_result is not None:
+                pending = self._pending_brain_result
+                self._pending_brain_result = None
 
-        decision = self._decide_with_brain(observation, motion_score, sensors, session)
+        if pending is None:
+            self._fluid_cat_micro_action(str(batt["tier"]))
+            return {
+                "tick": self._tick_count,
+                "micro": True,
+                "battery": batt,
+                "session": session,
+                "decision": {"action": "micro_prowl", "mood": "curious"},
+                "drives": {k: round(v, 2) for k, v in self.drives.items()},
+            }
+
+        observation, motion_score, decision = pending
         if self._stop_event.is_set():
             return {"stopped": True, "tick": self._tick_count}
         self._execute_action(decision)
