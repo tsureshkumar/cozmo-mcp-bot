@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 DEFAULT_MODELS_JSON = Path(__file__).resolve().parents[3] / "models.json"
-DEFAULT_PROVIDER_ORDER = ("strata", "ollama", "mlx", "strata_hand_config")
+DEFAULT_PROVIDER_ORDER = ("llama_cpp", "strata", "ollama", "mlx", "strata_hand_config")
 
 
 def load_models_config(path: Optional[str | Path] = None) -> Dict[str, Any]:
@@ -247,6 +247,30 @@ def chat_completion(
     return content.strip()
 
 
+def describe_image_sequence(
+    images: List[Any],
+    prompt: str,
+    backend: Dict[str, Any],
+    max_tokens: int = 120,
+    timeout: float = 30.0,
+) -> Optional[str]:
+    """Encode sequential PIL Images as JPEG base64 frames and query a vision backend."""
+    if not images:
+        return None
+    content: List[Dict[str, Any]] = [{"type": "text", "text": prompt}]
+    for image in images:
+        buf = io.BytesIO()
+        image.convert("RGB").save(buf, format="JPEG", quality=85)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+    messages = [{"role": "user", "content": content}]
+    try:
+        text = chat_completion(messages, backend=backend, temperature=0.3, max_tokens=max_tokens, timeout=timeout)
+        return text or None
+    except Exception:
+        return None
+
+
 def describe_image(
     image: Any,
     prompt: str,
@@ -255,20 +279,4 @@ def describe_image(
     timeout: float = 25.0,
 ) -> Optional[str]:
     """Encode a PIL Image as JPEG base64 and query a vision-capable local backend."""
-    buf = io.BytesIO()
-    image.convert("RGB").save(buf, format="JPEG", quality=85)
-    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-    messages = [
-        {
-            "role": "user",
-            "content": [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-            ],
-        }
-    ]
-    try:
-        text = chat_completion(messages, backend=backend, temperature=0.3, max_tokens=max_tokens, timeout=timeout)
-        return text or None
-    except Exception:
-        return None
+    return describe_image_sequence([image], prompt, backend=backend, max_tokens=max_tokens, timeout=timeout)
