@@ -231,6 +231,9 @@ def chat_completion(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    compat = backend.get("compat") or {}
+    if compat.get("supportsReasoningEffort", True):
+        payload["reasoning_effort"] = compat.get("reasoningEffort", "none")
     url = f"{backend['base_url'].rstrip('/')}/chat/completions"
     data = _http_json(url, payload=payload, api_key=backend.get("api_key"), timeout=timeout)
     choices = data.get("choices") or []
