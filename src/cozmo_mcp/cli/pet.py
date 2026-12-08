@@ -152,6 +152,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--vision-model", default=None, help="Vision model ID override")
     parser.add_argument("--use-computer-speaker", action="store_true", help="Route Cozmo's voice to computer speaker")
     parser.add_argument(
+        "--legible-voice",
+        action="store_true",
+        default=os.environ.get("COZMO_LEGIBLE_VOICE", "").strip().lower() in ("1", "true", "yes", "on"),
+        help="Speak in a clear, normal-pitch voice instead of squeaky Cozmo pitch",
+    )
+    parser.add_argument(
         "--persona",
         choices=sorted(PERSONA_PROFILES.keys()),
         default=os.environ.get("COZMO_PERSONA", "cat").strip().lower() or "cat",
@@ -249,6 +255,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 vision_model=args.vision_model,
                 on_step=_on_step,
                 persona=persona,
+                legible_voice=args.legible_voice,
             )
             st = engine.status()
             print(

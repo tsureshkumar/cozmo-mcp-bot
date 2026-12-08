@@ -142,6 +142,7 @@ def _build_persona_prompt(persona: str) -> str:
     return f"""You are Cozmo, an autonomous desktop robot with the personality of {prof["description"]}!
 You perceive the world through your camera, motion detection, battery level, sensors, internal drives, and persistent memories.
 Express your {persona} personality authentically in every thought, spoken phrase, and action choice.
+IMPORTANT: Base what you react to and talk about ONLY on what is currently described in the `vision` field. Do NOT repeat or hallucinate objects from `facts`, `visual_memories`, or `recent_episodes` (such as old red lights or past objects) unless they are actually present in `vision` right now.
 Choose ONE next action as valid JSON with this exact schema:
 {{
   "thought": "short 1-sentence in-character thought",
@@ -238,9 +239,11 @@ class CatAutonomyEngine:
         on_step: Optional[Callable[[Dict[str, Any]], None]] = None,
         on_critical_battery: Optional[Callable[[Dict[str, Any]], None]] = None,
         persona: str = "cat",
+        legible_voice: bool = False,
     ) -> None:
         self.cli = cli
         self.persona = persona.strip().lower() if persona in PERSONA_PROFILES or (persona and persona.strip().lower() in PERSONA_PROFILES) else "cat"
+        self.legible_voice = bool(legible_voice)
         self._profile = PERSONA_PROFILES[self.persona]
         self._system_prompt = _build_persona_prompt(self.persona)
         self.memory = memory or CreatureMemory()
@@ -804,7 +807,10 @@ class CatAutonomyEngine:
                 from cozmo_mcp.robot import voice
 
                 wav_data = voice.synthesize_speech_to_cozmo_wav(
-                    text=phrase, cozmo_voice=True, speed=1.15, pitch=pitch
+                    text=phrase,
+                    cozmo_voice=not self.legible_voice,
+                    speed=1.0 if self.legible_voice else 1.15,
+                    pitch=1.0 if self.legible_voice else pitch,
                 )
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_f:
                     tmp_path = tmp_f.name
