@@ -23,6 +23,12 @@ uv run cozmo-autonomy --provider strata --use-computer-speaker --handsfree --web
 
 Other modes:
 ```bash
+# Autonomous Pet mode (hands-free desk pet with switchable personalities)
+uv run cozmo-pet --persona cat --use-computer-speaker
+
+# Inspect & summarize learned memories (offline or with --llm)
+uv run cozmo-memory --persona cat --llm
+
 # Interactive text/voice chat only
 uv run cozmo-chat --use-computer-speaker --llm-provider strata
 
@@ -43,20 +49,24 @@ src/cozmo_mcp/
 ├── cozmo.py                # Cozmo connection, lifecycle & MCP tool registrations
 ├── cli/
 │   ├── autonomy.py         # Standalone autonomous + hands-free runner (cozmo-autonomy)
+│   ├── pet.py              # Autonomous desk-pet daemon (cozmo-pet) with Wi-Fi & charger handling
+│   ├── memory.py           # Memory & learning report CLI (cozmo-memory)
 │   └── voice_chat.py       # Interactive text/voice chat runner (cozmo-chat)
 ├── brain/
-│   ├── model_router.py     # Local-first LLM & VLM router driven by models.json
+│   ├── model_router.py     # Local-first LLM & VLM router driven by models.json (llama_cpp, ollama, strata, mlx)
 │   ├── memory.py           # Persistent soul.json, episodes.jsonl, visual_memory.json, reflexes.json
 │   ├── autonomy.py         # Drives (curiosity/energy/social/boredom), fast reflexes, VLM loop, dreaming
+│   ├── cat_pet.py          # Multi-persona autonomous pet brain (5s camera stream, varied pacing, actions)
 │   └── conversation.py     # Natural command & LLM action execution + optional web search
 └── robot/
-    ├── safety.py           # CliffGuard edge detection & auto-backup
-    ├── pet.py              # Pickup/lift reactions (playful, cuddly, shy, grumpy)
+    ├── safety.py           # CliffGuard edge detection, auto-backup & turn recovery
+    ├── pet.py              # Pickup/lift reactions (playful, cuddly, shy, grumpy, cat)
     ├── gestures.py         # Camera-based hand gesture recognition (wave, swipes, palm, fist)
-    ├── emotes.py           # 25 procedural OLED expressions + energetic body choreography
+    ├── emotes.py           # 25 procedural OLED expressions + battery icon overlay + choreography
     ├── display.py          # Auto-sizing & marquee text on Cozmo's 128x32 OLED screen
     ├── voice.py            # Cozmo TTS, WAV playback, computer/robot audio routing, voice cloning
     └── speech_input.py     # Mic capture (sounddevice/ffmpeg) + Whisper STT + hands-free VAD
+    └── wifi.py             # Cozmo Wi-Fi AP discovery & auto-reconnect
 scripts/                    # Hardware diagnostic scripts (cozmotest, gesturetest, sensortest, soundtest)
 tests/                      # Unit test suite
 ```
@@ -64,6 +74,14 @@ tests/                      # Unit test suite
 ---
 
 ## Key Capabilities
+
+- **Autonomous Pet Mode (`cozmo-pet` & `cozmo-memory`):**
+  - **Switchable Personalities with Isolated Memory:** Choose `--persona {cat,playful,cuddly,shy,grumpy,explorer}` (each stores its own `soul.json`, `episodes.jsonl`, `visual_memory.json`, and `reflexes.json` under `~/.cozmo_mcp/memory/<persona>`).
+  - **5-Second Live Camera Stream:** Periodically samples sequential frames from Cozmo's live `EvtNewRawCameraImage` stream so VLMs (`llama_cpp` / `ollama`) perceive motion and temporal context, with lightweight motion checks in between.
+  - **Desk Safety & Edge Recovery:** Firmware `EnableStopOnCliff` + `CliffGuard` stops at edges, backs away, and turns left/right to steer clear; actions balance forward and backward movement.
+  - **OLED Battery Indicator & Charger Auto-Sleep:** Displays a compact battery level icon in the top-right corner of Cozmo's 128×32 OLED; when placed on the charger, `cozmo-pet` consolidates memories (`dream()`), disconnects cleanly, and waits until Cozmo returns off-charger.
+  - **Organic Pacing & Anti-Repeat:** Varies tick intervals by mood/action and avoids repeating the same action back-to-back.
+  - **Memory Summary CLI (`cozmo-memory`):** Prints offline reports of traits, learned action scores, world facts, visual memories, and recent episodes (`--persona <name>`), with optional `--llm` narrative synthesis.
 
 - **GrowBot-Style Autonomy (`cozmo-autonomy`):**
   - **Fast Non-LLM Reflexes:** Instant reactions to `cliff_detected`, `picked_up`, `low_battery`, and custom rules in `~/.cozmo_mcp/memory/reflexes.json`.
@@ -84,9 +102,11 @@ tests/                      # Unit test suite
 
 Both `cozmo-mcp` and `cozmo-autonomy` accept CLI flags:
 - `--use-computer-speaker` / `--audio-output {cozmo,computer,both}`
-- `--provider` / `--llm-provider` (`strata`, `ollama`, `mlx`, `openai`, `anthropic`)
+- `--provider` / `--llm-provider` (`llama_cpp`, `strata`, `ollama`, `mlx`, `openai`, `anthropic`)
 - `--vision-provider` / `--vision-model`
+- `--persona {cat,playful,cuddly,shy,grumpy,explorer}` (`cozmo-pet` & `cozmo-memory`)
+- `--duration-mins` / `--interval` / `--memory-dir` (`cozmo-pet`)
 - `--handsfree` (continuous VAD mic listening)
 - `--web-search` (opt-in live web search; or `COZMO_WEB_SEARCH=true`)
-- `--pet-personality {playful,cuddly,shy,grumpy}`
+- `--pet-personality {playful,cuddly,shy,grumpy,cat}`
 - `--no-cliff-protection` / `--no-cliff-backup`
