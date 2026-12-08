@@ -140,11 +140,12 @@ def _summarize_with_llm(
                 "(2) what it has learned about the room/world, and (3) notable recent moments."
             ),
         },
-        {"role": "user", "content": report[:6000]},
+        {"role": "user", "content": report[:3500]},
     ]
     try:
-        return model_router.chat_completion(messages, backend=backend, temperature=0.5, max_tokens=700)
-    except Exception:
+        return model_router.chat_completion(messages, backend=backend, temperature=0.5, max_tokens=550, timeout=90.0)
+    except Exception as exc:
+        print(f"[llm error] {exc}")
         return None
 
 
