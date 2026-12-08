@@ -143,7 +143,7 @@ def _summarize_with_llm(
         {"role": "user", "content": report[:6000]},
     ]
     try:
-        return model_router.chat_completion(messages, backend=backend, temperature=0.5, max_tokens=320)
+        return model_router.chat_completion(messages, backend=backend, temperature=0.5, max_tokens=700)
     except Exception:
         return None
 
