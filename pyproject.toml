@@ -28,6 +28,7 @@ cozmo-mcp = "cozmo_mcp.server:main"
 cozmo-autonomy = "cozmo_mcp.cli.autonomy:main"
 cozmo-chat = "cozmo_mcp.cli.voice_chat:main"
 cozmo-pet = "cozmo_mcp.cli.pet:main"
+cozmo-memory = "cozmo_mcp.cli.memory:main"
 
 [build-system]
 requires = ["hatchling"]
