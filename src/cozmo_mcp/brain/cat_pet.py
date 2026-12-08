@@ -435,8 +435,39 @@ class CatAutonomyEngine:
         state["low_battery"] = batt["tier"] in ("low", "critical")
         return state
 
+    @staticmethod
+    def _is_corrupt_green_frame(image: Any) -> bool:
+        """Detect Cozmo's startup green-scanline camera corruption."""
+        try:
+            import numpy as np
+
+            arr = np.asarray(image.convert("RGB"), dtype=np.float32)
+            r_mean = float(arr[:, :, 0].mean())
+            g_mean = float(arr[:, :, 1].mean())
+            b_mean = float(arr[:, :, 2].mean())
+            return (g_mean - r_mean) > 35.0 and (g_mean - b_mean) > 35.0
+        except Exception:
+            return False
+
+    @staticmethod
+    def _enhance_camera_frame(image: Any) -> Any:
+        """Lift shadows and normalize contrast for Cozmo's 320x240 low-light sensor."""
+        try:
+            import numpy as np
+            from PIL import Image, ImageOps
+
+            rgb = image.convert("RGB")
+            arr = np.asarray(rgb, dtype=np.float32)
+            if float(arr.mean()) < 95.0:
+                norm = np.clip(arr / 255.0, 0.0, 1.0)
+                lifted = np.power(norm, 0.78) * 255.0
+                rgb = Image.fromarray(lifted.astype(np.uint8), mode="RGB")
+            return ImageOps.autocontrast(rgb, cutoff=1)
+        except Exception:
+            return image
+
     def _start_camera_buffer(self) -> None:
-        """Maintain a rolling 5s window of camera frames without blocking movement."""
+        """Maintain a rolling 5s window of clean camera frames without blocking movement."""
         if self.cli is None or self._cam_handler is not None:
             return
         try:
@@ -445,8 +476,17 @@ class CatAutonomyEngine:
             if hasattr(self.cli, "enable_camera"):
                 self.cli.enable_camera(enable=True, color=True)
 
+            start_t = time.monotonic()
+            seen = {"count": 0}
+
             def _on_img(_cli: Any, image: Any) -> None:
+                seen["count"] += 1
                 now = time.monotonic()
+                # Skip initial camera warm-up frames and green-static corruption
+                if seen["count"] <= 10 or (now - start_t) < 1.0:
+                    return
+                if self._is_corrupt_green_frame(image):
+                    return
                 with self._lock:
                     if now - self._cam_last_sample >= 1.2:
                         self._cam_last_sample = now
@@ -561,9 +601,10 @@ class CatAutonomyEngine:
 
         desc = None
         if self._vision_backend:
-            if len(frames) > 1:
+            enhanced = [self._enhance_camera_frame(f) for f in frames]
+            if len(enhanced) > 1:
                 desc = model_router.describe_image_sequence(
-                    frames,
+                    enhanced,
                     (
                         "You are a curious cat-robot watching a 5-second live camera stream "
                         "(frames in chronological order). In one short sentence, describe what you see "
@@ -574,7 +615,7 @@ class CatAutonomyEngine:
                 )
             else:
                 desc = model_router.describe_image(
-                    frames[0],
+                    enhanced[0],
                     "In one short sentence, describe what a curious cat-robot sees right now (people, hands, toys, objects, lighting).",
                     backend=self._vision_backend,
                 )
