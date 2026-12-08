@@ -17,7 +17,7 @@ import pycozmo
 from cozmo_mcp.robot import emotes
 from cozmo_mcp.robot import voice
 
-VALID_PERSONALITIES = ("playful", "cuddly", "shy", "grumpy")
+VALID_PERSONALITIES = ("playful", "cuddly", "shy", "grumpy", "cat")
 _TRUTHY_VALUES = {"1", "true", "yes", "on"}
 _FALSY_VALUES = {"0", "false", "no", "off"}
 
@@ -91,6 +91,23 @@ PERSONALITY_PROFILES: Dict[str, Dict[str, Any]] = {
             ("neutral", "Hmph. Better.", 0.95),
         ],
         "kick_wheels": False,
+    },
+    "cat": {
+        "pickup_reactions": [
+            ("surprise", "pleading", "Mrrp! Unhand me!", 1.25),
+            ("happiness", "excitement", "Meow! Up high!", 1.3),
+            ("annoyance", "happiness", "Purrr... okay, fine.", 1.1),
+        ],
+        "held_reactions": [
+            ("happiness", "Purrrrr...", 1.05),
+            ("asleep", "Mrrp... cozy...", 1.0),
+            ("skepticism", "Meow? Down now?", 1.2),
+        ],
+        "putdown_reactions": [
+            ("happiness", "Mrrp! Back on paws!", 1.2),
+            ("neutral", "Hmph. Prowl time.", 1.05),
+        ],
+        "kick_wheels": True,
     },
 }
 

@@ -6,6 +6,7 @@ table/desk edges, and blocks forward movement while an edge is detected.
 """
 
 import os
+import random
 import threading
 import time
 from typing import Any, Dict, Optional
@@ -58,8 +59,8 @@ class CliffGuard:
         self,
         enabled: Optional[bool] = None,
         auto_backup: Optional[bool] = None,
-        backup_speed: float = 70.0,
-        backup_duration: float = 0.25,
+        backup_speed: float = 80.0,
+        backup_duration: float = 0.45,
     ):
         self.enabled: bool = (
             _default_cliff_enabled_from_env() if enabled is None else bool(enabled)
@@ -227,7 +228,7 @@ class CliffGuard:
                 t.start()
 
     def _perform_auto_backup(self, cli: pycozmo.Client) -> None:
-        """Gently back away from an edge when a cliff is triggered."""
+        """Back away from a detected edge and turn left or right to recover."""
         with self._lock:
             if self._backing_up or not self.enabled:
                 return
@@ -241,6 +242,18 @@ class CliffGuard:
             cli.drive_wheels(lwheel_speed=speed, rwheel_speed=speed, duration=None)
             time.sleep(duration)
             cli.stop_all_motors()
+            time.sleep(0.05)
+            # Turn left or right away from the edge, aborting if another cliff triggers
+            if not getattr(cli, "robot_picked_up", False) and not self.cliff_detected:
+                turn_dir = random.choice((-1.0, 1.0))
+                turn_speed = 85.0 * turn_dir
+                cli.drive_wheels(lwheel_speed=turn_speed, rwheel_speed=-turn_speed, duration=None)
+                turn_end = time.monotonic() + 0.55
+                while time.monotonic() < turn_end:
+                    if self.cliff_detected or getattr(cli, "robot_picked_up", False):
+                        break
+                    time.sleep(0.05)
+                cli.stop_all_motors()
         except Exception:
             pass
         finally:
@@ -325,3 +338,13 @@ def attach_cliff_guard(cli: pycozmo.Client) -> None:
 def detach_cliff_guard() -> None:
     """Detach the global cliff guard."""
     cliff_guard.detach()
+
+
+def safe_drive(
+    cli: pycozmo.Client,
+    left_speed: float,
+    right_speed: float,
+    duration: float,
+) -> str:
+    """Drive wheels through the global cliff guard."""
+    return cliff_guard.safe_drive_wheels(cli, left_speed, right_speed, duration)

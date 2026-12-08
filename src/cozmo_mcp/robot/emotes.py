@@ -126,7 +126,30 @@ def get_available_emotions() -> List[str]:
     return sorted(list(set(EXPRESSION_MAP.keys())))
 
 
-def face_to_display_packet(face: pf.ProceduralFace) -> pycozmo.protocol_encoder.DisplayImage:
+def _overlay_battery_indicator(im_32: PIL.Image.Image, battery_percent: int) -> PIL.Image.Image:
+    """Draw a compact battery level icon in the top-right corner of the 128x32 OLED."""
+    pct = max(0, min(100, int(battery_percent)))
+    out = im_32.copy()
+    draw = PIL.ImageDraw.Draw(out)
+    fg = 1 if out.mode == "1" else 255
+    # Clear a 1px margin behind the icon so it stays legible over facial features
+    draw.rectangle([111, 0, 127, 7], fill=0)
+    # Battery outline (112..124, 1..6) and positive terminal nub (125..126, 2..5)
+    draw.rectangle([112, 1, 124, 6], outline=fg, fill=0)
+    draw.rectangle([125, 2, 126, 5], fill=fg)
+    # Fill inner bar (max width 9px: x=114..122, y=3..4)
+    fill_w = int(round(9 * (pct / 100.0)))
+    if pct > 0 and fill_w == 0:
+        fill_w = 1
+    if fill_w > 0:
+        draw.rectangle([114, 3, 113 + fill_w, 4], fill=fg)
+    return out
+
+
+def face_to_display_packet(
+    face: pf.ProceduralFace,
+    battery_percent: Optional[int] = None,
+) -> pycozmo.protocol_encoder.DisplayImage:
     """
     Render a ProceduralFace into a Cozmo 128x32 OLED DisplayImage packet.
     """
@@ -134,6 +157,8 @@ def face_to_display_packet(face: pf.ProceduralFace) -> pycozmo.protocol_encoder.
     # Downsample from 128x64 to Cozmo's 128x32 display resolution
     np_im = pf.np.array(im)
     im_32 = PIL.Image.fromarray(np_im[::2])
+    if battery_percent is not None:
+        im_32 = _overlay_battery_indicator(im_32, battery_percent)
     encoder = pycozmo.image_encoder.ImageEncoder(im_32)
     buf = bytes(encoder.encode())
     return pycozmo.protocol_encoder.DisplayImage(image=buf)
@@ -143,7 +168,8 @@ def generate_face_packets(
     expression_name: str,
     duration: float = 2.0,
     transition: bool = True,
-    reset_to_neutral: bool = True
+    reset_to_neutral: bool = True,
+    battery_percent: Optional[int] = None,
 ) -> Tuple[List[pycozmo.protocol_encoder.DisplayImage], str]:
     """
     Generate a list of DisplayImage packets animating from neutral face to the target expression,
@@ -173,9 +199,9 @@ def generate_face_packets(
     trans_steps = 6 if transition else 2
     if key != "neutral" and transition:
         for face in pf.interpolate(neutral_face, target_face, steps=trans_steps):
-            packets.append(face_to_display_packet(face))
+            packets.append(face_to_display_packet(face, battery_percent=battery_percent))
 
-    target_pkt = face_to_display_packet(target_face)
+    target_pkt = face_to_display_packet(target_face, battery_percent=battery_percent)
 
     # Number of frames to hold
     return_steps = (6 if transition else 0) if (reset_to_neutral and key != "neutral") else 0
@@ -185,7 +211,7 @@ def generate_face_packets(
     # Return transition back to neutral
     if reset_to_neutral and key != "neutral" and transition:
         for face in pf.interpolate(target_face, neutral_face, steps=return_steps):
-            packets.append(face_to_display_packet(face))
+            packets.append(face_to_display_packet(face, battery_percent=battery_percent))
 
     return packets, face_class.__name__
 
@@ -195,7 +221,8 @@ def display_expression_on_cozmo(
     expression_name: str,
     duration: float = 2.0,
     transition: bool = True,
-    reset_to_neutral: bool = True
+    reset_to_neutral: bool = True,
+    battery_percent: Optional[int] = None,
 ) -> str:
     """
     Queue procedural facial expression packets onto Cozmo's animation queue.
@@ -204,7 +231,8 @@ def display_expression_on_cozmo(
         expression_name=expression_name,
         duration=duration,
         transition=transition,
-        reset_to_neutral=reset_to_neutral
+        reset_to_neutral=reset_to_neutral,
+        battery_percent=battery_percent,
     )
 
     if reset_to_neutral and hasattr(cli, "enable_procedural_face"):
