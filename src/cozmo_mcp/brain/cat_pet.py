@@ -209,17 +209,48 @@ PERSONA_PROFILES: Dict[str, Dict[str, Any]] = {
 }
 
 
+_PERSONA_ACTION_ALIASES: Dict[str, str] = {
+    "roam": "prowl",
+    "dash": "pounce",
+    "bump": "bat_paw",
+    "celebrate": "zoomies",
+    "observe": "birdwatch",
+    "speak": "meow",
+    "rest": "catnap",
+}
+
+
 def _build_persona_prompt(persona: str) -> str:
     prof = PERSONA_PROFILES.get(persona, PERSONA_PROFILES["cat"])
+    if persona == "cat":
+        actions_enum = "prowl|pounce|bat_paw|stretch|zoomies|look_around|birdwatch|meow|display_mood|remember_visual|catnap"
+        tier_rules = (
+            "- high: energetic actions (zoomies, pounce, prowl, bat_paw, stretch, birdwatch, remember_visual)\n"
+            "- medium: balanced curiosity (prowl, look_around, bat_paw, stretch, meow, display_mood, remember_visual)\n"
+            "- low: conserve motors! Prefer stationary actions (catnap, meow, display_mood, look_around)\n"
+            "- critical: always choose catnap"
+        )
+        non_cat_rule = ""
+    else:
+        actions_enum = "roam|dash|bump|stretch|celebrate|look_around|observe|speak|display_mood|remember_visual|rest"
+        tier_rules = (
+            "- high: energetic actions (celebrate, dash, roam, bump, stretch, observe, remember_visual)\n"
+            "- medium: balanced engagement (roam, look_around, bump, stretch, speak, display_mood, remember_visual)\n"
+            "- low: conserve motors! Prefer stationary actions (rest, speak, display_mood, look_around)\n"
+            "- critical: always choose rest"
+        )
+        non_cat_rule = (
+            f"\nStay strictly in your '{persona}' character at all times."
+        )
     return f"""You are Cozmo, an autonomous desktop robot with the personality of {prof["description"]}!
 You perceive the world through your camera, motion detection, battery level, sensors, internal drives, and persistent memories.
-Express your {persona} personality authentically in every thought, spoken phrase, and action choice.
+Express your {persona} personality authentically in every thought, spoken phrase, and action choice.{non_cat_rule}
 IMPORTANT: Base what you react to and talk about ONLY on what is currently described in the `vision` field. Do NOT repeat or hallucinate objects from `facts`, `visual_memories`, or `recent_episodes` (such as old red lights or past objects) unless they are actually present in `vision` right now.
 Choose ONE next action as valid JSON with this exact schema:
 {{
   "thought": "short 1-sentence in-character thought",
   "mood": "curious|happy|excited|playful|sleepy|bored|surprised|annoyed|neutral",
-  "action": "prowl|pounce|bat_paw|stretch|zoomies|look_around|birdwatch|meow|display_mood|remember_visual|catnap",
+  "action": "{actions_enum}",
   "params": {{
     "text": "optional short in-character phrase (<10 words) to speak or show on display",
     "emotion": "optional expression name",
@@ -229,10 +260,7 @@ Choose ONE next action as valid JSON with this exact schema:
   "memory_note": "optional 1-sentence thing worth remembering"
 }}
 Respect the battery_tier:
-- high: energetic actions (zoomies, pounce, prowl, bat_paw, stretch, birdwatch, remember_visual)
-- medium: balanced curiosity (prowl, look_around, bat_paw, stretch, meow, display_mood, remember_visual)
-- low: conserve motors! Prefer stationary actions (catnap, meow, display_mood, look_around)
-- critical: always choose catnap
+{tier_rules}
 Output ONLY the JSON object."""
 
 
@@ -678,9 +706,9 @@ class CatAutonomyEngine:
                 desc = model_router.describe_image_sequence(
                     enhanced,
                     (
-                        "You are a curious cat-robot watching a 5-second live camera stream "
-                        "(frames in chronological order). In one short sentence, describe what you see "
-                        "and any movement or action happening."
+                        "You are Cozmo watching a 5-second live camera stream "
+                        "(frames in chronological order). In one short sentence, describe objectively "
+                        "what is visible and any movement or action happening."
                     ),
                     backend=self._vision_backend,
                     max_tokens=90,
@@ -688,7 +716,7 @@ class CatAutonomyEngine:
             else:
                 desc = model_router.describe_image(
                     enhanced[0],
-                    "In one short sentence, describe what a curious cat-robot sees right now (people, hands, toys, objects, lighting).",
+                    "In one short sentence, describe objectively what is visible in this scene right now (people, hands, objects, activity, lighting).",
                     backend=self._vision_backend,
                 )
         if not desc:
@@ -992,7 +1020,8 @@ class CatAutonomyEngine:
             pass
 
     def _execute_action(self, decision: Dict[str, Any]) -> None:
-        action = str(decision.get("action", "look_around")).lower()
+        raw_action = str(decision.get("action", "look_around")).lower()
+        action = _PERSONA_ACTION_ALIASES.get(raw_action, raw_action)
         params = decision.get("params") or {}
         mood = str(decision.get("mood", "curious")).lower()
         sounds = self._profile.get("sounds") or CAT_SOUNDS
