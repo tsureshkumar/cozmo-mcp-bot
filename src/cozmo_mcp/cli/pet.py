@@ -82,7 +82,7 @@ def _wait_until_off_charger(
     ssid: Optional[str],
     poll_secs: float = 10.0,
 ) -> None:
-    """Wait after docking until Cozmo powers off (Wi-Fi gone) or is removed from charger."""
+    """Wait after docking until Cozmo powers off (Wi-Fi gone) and returns."""
     saw_wifi_down = False
     while not stop_event.is_set():
         stop_event.wait(poll_secs)
@@ -98,36 +98,6 @@ def _wait_until_off_charger(
         if saw_wifi_down:
             # Cozmo came back online after powering off
             return
-        # Still awake on charger: briefly probe whether it was lifted off
-        # without enabling animations or procedural face (keeps eyes/screen off).
-        probe_cli = None
-        try:
-            state_received = threading.Event()
-            probe_cli = pycozmo.Client(
-                enable_animations=False,
-                enable_procedural_face=False,
-            )
-            probe_cli.add_handler(
-                pycozmo.event.EvtRobotStateUpdated,
-                lambda _cli: state_received.set(),
-            )
-            probe_cli.start()
-            probe_cli.connect()
-            probe_cli.wait_for_robot(timeout=5.0)
-            state_received.wait(timeout=3.0)
-            bv = float(getattr(probe_cli, "battery_voltage", 0.0) or 0.0)
-            if state_received.is_set() and bv > 0.0 and not _is_on_charger(probe_cli):
-                print("[pet] Cozmo removed from charger; resuming!", flush=True)
-                return
-        except Exception:
-            pass
-        finally:
-            if probe_cli is not None:
-                try:
-                    probe_cli.disconnect()
-                    probe_cli.stop()
-                except Exception:
-                    pass
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -215,6 +185,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         )
 
     try:
+        print(f"[pet] Persona='{persona}' | Memory={memory.base_dir}", flush=True)
         while not stop_event.is_set():
             print("[pet] Searching for Cozmo...")
             try:
